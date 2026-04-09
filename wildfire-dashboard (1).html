@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PyroWatch — Wildfire Intelligence System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0a0e14;
+    --bg2: #0f1520;
+    --bg3: #151d2b;
+    --bg4: #1a2333;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e8ecf4;
+    --text2: #8a95a8;
+    --text3: #5a6478;
+    --red: #ff4d4d;
+    --orange: #ff8c42;
+    --yellow: #ffd93d;
+    --green: #4caf7a;
+    --blue: #4a9eff;
+    --purple: #9b6dff;
+    --teal: #2dd4bf;
+    --red-bg: rgba(255,77,77,0.12);
+    --orange-bg: rgba(255,140,66,0.12);
+    --yellow-bg: rgba(255,217,61,0.10);
+    --green-bg: rgba(76,175,122,0.12);
+    --blue-bg: rgba(74,158,255,0.10);
+    --font: 'Space Grotesk', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+
+  /* TOP NAV */
+  .topnav {
+    display:flex; align-items:center; justify-content:space-between;
+    padding: 0 20px; height:52px; min-height:52px;
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    z-index:100; flex-shrink:0;
+  }
+  .logo { display:flex; align-items:center; gap:10px; }
+  .logo-icon { width:28px; height:28px; background: linear-gradient(135deg, #ff4d4d, #ff8c42); border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .logo-text { font-size:16px; font-weight:700; letter-spacing:-0.3px; }
+  .logo-sub { font-size:11px; color:var(--text3); font-weight:400; font-family:var(--mono); margin-top:1px; }
+  .nav-stats { display:flex; gap:24px; }
+  .nav-stat { text-align:center; }
+  .nav-stat-val { font-size:18px; font-weight:700; font-family:var(--mono); }
+  .nav-stat-label { font-size:10px; color:var(--text3); text-transform:uppercase; letter-spacing:0.5px; }
+  .nav-right { display:flex; align-items:center; gap:12px; }
+  .live-badge { display:flex; align-items:center; gap:6px; padding:4px 10px; background:var(--red-bg); border:1px solid rgba(255,77,77,0.25); border-radius:20px; font-size:11px; color:var(--red); font-weight:600; }
+  .live-dot { width:6px; height:6px; background:var(--red); border-radius:50%; animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.5;transform:scale(0.8)} }
+  .btn-sim { padding:6px 14px; background:var(--blue-bg); border:1px solid rgba(74,158,255,0.25); border-radius:6px; color:var(--blue); font-size:12px; font-weight:600; cursor:pointer; font-family:var(--font); transition:all 0.2s; }
+  .btn-sim:hover { background:rgba(74,158,255,0.2); }
+
+  /* MAIN LAYOUT */
+  .main { display:flex; flex:1; overflow:hidden; }
+
+  /* MAP */
+  .map-container { flex:1; position:relative; min-width:0; }
+  #map { width:100%; height:100%; }
+  .map-overlay { position:absolute; top:12px; left:12px; z-index:500; display:flex; gap:8px; flex-direction:column; pointer-events:none; }
+  .map-chip { background:rgba(10,14,20,0.88); border:1px solid var(--border2); border-radius:6px; padding:6px 10px; font-size:11px; color:var(--text2); font-family:var(--mono); pointer-events:all; }
+  .legend { background:rgba(10,14,20,0.92); border:1px solid var(--border2); border-radius:8px; padding:10px 12px; pointer-events:all; }
+  .legend-title { font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--text3); margin-bottom:8px; }
+  .legend-row { display:flex; align-items:center; gap:8px; font-size:11px; color:var(--text2); margin-bottom:4px; }
+  .legend-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+
+  /* SIDEBAR */
+  .sidebar {
+    width:360px; min-width:320px; background:var(--bg2);
+    border-left:1px solid var(--border);
+    display:flex; flex-direction:column; overflow:hidden; flex-shrink:0;
+  }
+  .sidebar-header { padding:14px 16px 12px; border-bottom:1px solid var(--border); flex-shrink:0; }
+  .sidebar-title { font-size:13px; font-weight:600; color:var(--text); margin-bottom:2px; }
+  .sidebar-sub { font-size:11px; color:var(--text3); }
+  .filter-row { display:flex; gap:6px; padding:10px 12px; border-bottom:1px solid var(--border); flex-shrink:0; flex-wrap:wrap; }
+  .filter-btn { padding:4px 10px; border-radius:20px; font-size:11px; font-weight:500; cursor:pointer; border:1px solid var(--border2); background:transparent; color:var(--text2); font-family:var(--font); transition:all 0.15s; }
+  .filter-btn.active-all { background:rgba(255,255,255,0.08); color:var(--text); border-color:rgba(255,255,255,0.2); }
+  .filter-btn.active-high { background:var(--red-bg); color:var(--red); border-color:rgba(255,77,77,0.3); }
+  .filter-btn.active-med { background:var(--yellow-bg); color:var(--yellow); border-color:rgba(255,217,61,0.3); }
+  .filter-btn.active-low { background:var(--green-bg); color:var(--green); border-color:rgba(76,175,122,0.3); }
+  .fire-list { flex:1; overflow-y:auto; padding:10px; }
+  .fire-list::-webkit-scrollbar { width:4px; }
+  .fire-list::-webkit-scrollbar-track { background:transparent; }
+  .fire-list::-webkit-scrollbar-thumb { background:var(--bg4); border-radius:2px; }
+
+  /* FIRE CARD */
+  .fire-card {
+    background:var(--bg3); border:1px solid var(--border); border-radius:10px;
+    margin-bottom:8px; cursor:pointer; transition:all 0.2s; overflow:hidden;
+  }
+  .fire-card:hover { border-color:var(--border2); background:var(--bg4); }
+  .fire-card.selected { border-color:rgba(74,158,255,0.4); background:rgba(74,158,255,0.05); }
+  .fire-card-header { padding:10px 12px 8px; display:flex; align-items:flex-start; gap:10px; }
+  .fire-icon { width:32px; height:32px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:16px; flex-shrink:0; }
+  .fire-card-info { flex:1; min-width:0; }
+  .fire-name { font-size:13px; font-weight:600; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fire-meta { font-size:11px; color:var(--text3); font-family:var(--mono); }
+  .intensity-badge { padding:2px 8px; border-radius:12px; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; flex-shrink:0; }
+  .fire-card-body { padding:0 12px 10px; }
+  .mini-stats { display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-bottom:8px; }
+  .mini-stat { background:var(--bg2); border-radius:6px; padding:5px 7px; }
+  .mini-stat-val { font-size:12px; font-weight:600; font-family:var(--mono); }
+  .mini-stat-label { font-size:9px; color:var(--text3); text-transform:uppercase; margin-top:1px; }
+  .fire-card-prediction { background:rgba(74,158,255,0.05); border:1px solid rgba(74,158,255,0.15); border-radius:6px; padding:7px 9px; margin-bottom:6px; }
+  .pred-title { font-size:10px; font-weight:600; color:var(--blue); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px; }
+  .pred-row { display:flex; justify-content:space-between; font-size:11px; color:var(--text2); margin-bottom:2px; }
+  .pred-val { font-weight:600; color:var(--text); }
+  .fire-card-resources { background:rgba(155,109,255,0.05); border:1px solid rgba(155,109,255,0.15); border-radius:6px; padding:7px 9px; }
+  .res-title { font-size:10px; font-weight:600; color:var(--purple); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:5px; }
+  .res-row { display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text2); margin-bottom:2px; }
+  .res-val { font-weight:600; color:var(--text); font-family:var(--mono); }
+  .priority-badge { padding:1px 7px; border-radius:10px; font-size:9px; font-weight:700; text-transform:uppercase; }
+
+  /* DETAIL PANEL */
+  .detail-panel {
+    position:absolute; top:12px; left:50%; transform:translateX(-50%);
+    background:rgba(10,14,20,0.96); border:1px solid var(--border2);
+    border-radius:12px; padding:16px; width:340px; z-index:600;
+    backdrop-filter:blur(12px); display:none;
+  }
+  .detail-panel.show { display:block; }
+  .detail-close { position:absolute; top:10px; right:10px; background:var(--bg4); border:none; color:var(--text2); cursor:pointer; width:24px; height:24px; border-radius:6px; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .detail-close:hover { color:var(--text); }
+  .detail-fire-name { font-size:16px; font-weight:700; margin-bottom:2px; padding-right:28px; }
+  .detail-coords { font-size:11px; color:var(--text3); font-family:var(--mono); margin-bottom:12px; }
+  .detail-section { margin-bottom:12px; }
+  .detail-section-title { font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:0.8px; color:var(--text3); margin-bottom:6px; }
+  .detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .detail-stat { background:var(--bg3); border-radius:6px; padding:6px 8px; }
+  .detail-stat-val { font-size:14px; font-weight:600; font-family:var(--mono); }
+  .detail-stat-label { font-size:9px; color:var(--text3); text-transform:uppercase; margin-top:1px; }
+  .spread-dir { display:flex; justify-content:center; margin:8px 0; }
+  .compass { width:80px; height:80px; position:relative; }
+  .compass-ring { width:80px; height:80px; border-radius:50%; border:1.5px solid var(--border2); position:relative; }
+  .compass-label { position:absolute; font-size:10px; font-family:var(--mono); color:var(--text3); }
+  .compass-n { top:2px; left:50%; transform:translateX(-50%); }
+  .compass-s { bottom:2px; left:50%; transform:translateX(-50%); }
+  .compass-e { right:3px; top:50%; transform:translateY(-50%); }
+  .compass-w { left:3px; top:50%; transform:translateY(-50%); }
+  .compass-arrow { position:absolute; top:50%; left:50%; width:2px; height:28px; background:var(--red); border-radius:1px; transform-origin:bottom center; }
+  .spread-bar { height:5px; border-radius:3px; background:var(--bg4); margin-top:4px; }
+  .spread-bar-fill { height:100%; border-radius:3px; transition:width 0.5s; }
+  .resource-items { display:flex; flex-direction:column; gap:5px; }
+  .resource-item { display:flex; align-items:center; gap:8px; background:var(--bg3); border-radius:6px; padding:6px 9px; }
+  .resource-icon { font-size:16px; }
+  .resource-info { flex:1; }
+  .resource-name { font-size:12px; font-weight:600; }
+  .resource-count { font-size:11px; color:var(--text3); font-family:var(--mono); }
+
+  /* Leaflet custom markers */
+  .fire-marker {
+    border-radius:50%; border:2px solid rgba(255,255,255,0.3);
+    display:flex; align-items:center; justify-content:center;
+    font-size:12px; cursor:pointer; transition:transform 0.2s;
+    box-shadow:0 0 12px currentColor;
+    animation: markerPulse 2s infinite;
+  }
+  @keyframes markerPulse { 0%,100%{box-shadow:0 0 10px currentColor} 50%{box-shadow:0 0 20px currentColor,0 0 40px currentColor} }
+  .leaflet-container { background:#0a1428 !important; }
+
+  /* Responsive */
+  @media(max-width:768px){
+    .sidebar { width:100%; min-width:0; height:50vh; border-left:none; border-top:1px solid var(--border); }
+    .main { flex-direction:column; }
+    .nav-stats { display:none; }
+  }
+
+  /* Loading screen */
+  .loading-screen {
+    position:fixed; inset:0; background:var(--bg); z-index:9999;
+    display:flex; align-items:center; justify-content:center; flex-direction:column; gap:16px;
+    transition:opacity 0.5s;
+  }
+  .loading-screen.hidden { opacity:0; pointer-events:none; }
+  .loading-logo { font-size:32px; font-weight:800; letter-spacing:-1px; }
+  .loading-logo span { color:var(--red); }
+  .loading-bar-wrap { width:200px; height:3px; background:var(--bg4); border-radius:2px; overflow:hidden; }
+  .loading-bar { height:100%; background:linear-gradient(90deg,var(--red),var(--orange)); border-radius:2px; animation:loadanim 1.8s ease forwards; }
+  @keyframes loadanim { from{width:0} to{width:100%} }
+  .loading-status { font-size:11px; color:var(--text3); font-family:var(--mono); }
+</style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div class="loading-screen" id="loadingScreen">
+  <div class="loading-logo">Pyro<span>Watch</span></div>
+  <div style="font-size:12px;color:var(--text3);margin-top:-8px;letter-spacing:1px;text-transform:uppercase;">Wildfire Intelligence System</div>
+  <div class="loading-bar-wrap"><div class="loading-bar"></div></div>
+  <div class="loading-status" id="loadingStatus">Initializing satellite data feeds...</div>
+</div>
+
+<!-- Top Nav -->
+<nav class="topnav">
+  <div class="logo">
+    <div class="logo-icon">🔥</div>
+    <div>
+      <div class="logo-text">PyroWatch</div>
+      <div class="logo-sub">v2.4.1 · SATELLITE INTEGRATION</div>
+    </div>
+  </div>
+  <div class="nav-stats">
+    <div class="nav-stat">
+      <div class="nav-stat-val" id="stat-total" style="color:var(--text)">—</div>
+      <div class="nav-stat-label">Active Fires</div>
+    </div>
+    <div class="nav-stat">
+      <div class="nav-stat-val" id="stat-high" style="color:var(--red)">—</div>
+      <div class="nav-stat-label">High Intensity</div>
+    </div>
+    <div class="nav-stat">
+      <div class="nav-stat-val" id="stat-tankers" style="color:var(--orange)">—</div>
+      <div class="nav-stat-label">Air Tankers</div>
+    </div>
+    <div class="nav-stat">
+      <div class="nav-stat-val" id="stat-crews" style="color:var(--teal)">—</div>
+      <div class="nav-stat-label">Ground Crews</div>
+    </div>
+  </div>
+  <div class="nav-right">
+    <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+    <button class="btn-sim" onclick="regenerateData()">↻ Simulate New Data</button>
+  </div>
+</nav>
+
+<!-- Main -->
+<div class="main">
+  <!-- Map -->
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="map-overlay">
+      <div class="map-chip" id="coordChip">📡 MODIS/VIIRS Feed Active</div>
+      <div class="legend">
+        <div class="legend-title">Fire Intensity</div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>High</div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--yellow);box-shadow:0 0 6px var(--yellow)"></div>Medium</div>
+        <div class="legend-row"><div class="legend-dot" style="background:var(--green);box-shadow:0 0 6px var(--green)"></div>Low</div>
+      </div>
+    </div>
+    <!-- Detail popup -->
+    <div class="detail-panel" id="detailPanel">
+      <button class="detail-close" onclick="closeDetail()">✕</button>
+      <div id="detailContent"></div>
+    </div>
+  </div>
+
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Active Fire Incidents</div>
+      <div class="sidebar-sub">12-hour spread predictions · Resource allocation</div>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active-all" onclick="setFilter('all',this)">All</button>
+      <button class="filter-btn" onclick="setFilter('High',this)" style="color:var(--red)">🔴 High</button>
+      <button class="filter-btn" onclick="setFilter('Medium',this)" style="color:var(--yellow)">🟡 Medium</button>
+      <button class="filter-btn" onclick="setFilter('Low',this)" style="color:var(--green)">🟢 Low</button>
+    </div>
+    <div class="fire-list" id="fireList"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// DATA SIMULATION MODULE
+// ============================================================
+const TERRAIN_TYPES = ['Flat','Hill','Dense Forest','Grassland','Canyon'];
+const REGIONS = ['Angeles NF','Sierra Nevada','Mojave Desert','Coastal Range','Central Valley','Cascade Range','Klamath Mts','Trinity Alps'];
+const FIRE_NAMES = ['Eagle Creek','Pine Ridge','Summit','Bear Valley','Oak Hills','Red Rock','Cedar Falls','Granite Peak','Lost Canyon','Blue Ridge','Storm King','Marble Mountain','Trinity Complex','Dixie','Iron Gate'];
+
+function randomBetween(a,b){ return a + Math.random()*(b-a); }
+function randomChoice(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function randomInt(a,b){ return Math.floor(randomBetween(a,b+1)); }
+
+function generateFireData() {
+  const fires = [];
+  const count = randomInt(8,14);
+  const usedNames = [];
+  for(let i=0;i<count;i++){
+    let name;
+    do { name = randomChoice(FIRE_NAMES)+' Fire'; } while(usedNames.includes(name));
+    usedNames.push(name);
+
+    const lat = randomBetween(34.0, 42.0);
+    const lng = randomBetween(-124.0, -114.0);
+    const wind = Math.round(randomBetween(5,55));
+    const temp = Math.round(randomBetween(75,115));
+    const humidity = Math.round(randomBetween(5,45));
+    const terrain = randomChoice(TERRAIN_TYPES);
+    const acres = randomInt(50,25000);
+    const containment = randomInt(0,85);
+
+    // Intensity logic
+    let intensity;
+    const intensityScore = (wind > 35 ? 3 : wind > 20 ? 2 : 1) + (temp > 100 ? 3 : temp > 88 ? 2 : 1) + (humidity < 15 ? 3 : humidity < 25 ? 2 : 1);
+    if(intensityScore >= 7) intensity = 'High';
+    else if(intensityScore >= 4) intensity = 'Medium';
+    else intensity = 'Low';
+
+    fires.push({
+      id: 'F'+String(i+1).padStart(3,'0'),
+      name, lat, lng, wind, temp, humidity, terrain, acres, containment,
+      intensity,
+      region: randomChoice(REGIONS),
+      timestamp: new Date(Date.now() - randomInt(1,720)*60000),
+      satellite: randomChoice(['MODIS','VIIRS','Landsat-9']),
+    });
+  }
+  return fires;
+}
+
+// ============================================================
+// PREDICTION ENGINE
+// ============================================================
+function predict(fire) {
+  const { wind, temp, humidity, terrain, intensity } = fire;
+
+  // Spread speed
+  let speedScore = 0;
+  if(wind > 40) speedScore += 3;
+  else if(wind > 25) speedScore += 2;
+  else speedScore += 1;
+  if(temp > 100) speedScore += 2;
+  else if(temp > 88) speedScore += 1;
+  if(humidity < 15) speedScore += 2;
+  else if(humidity < 25) speedScore += 1;
+  if(terrain === 'Canyon') speedScore += 2;
+  else if(terrain === 'Hill') speedScore += 1;
+  const spreadSpeed = speedScore >= 6 ? 'Fast' : speedScore >= 3 ? 'Moderate' : 'Slow';
+
+  // Predicted intensity
+  let predIntensity;
+  if(intensity === 'High' || (temp > 100 && wind > 30)) predIntensity = 'High';
+  else if(intensity === 'Low' && wind < 15 && humidity > 30) predIntensity = 'Low';
+  else predIntensity = 'Medium';
+
+  // Spread direction (wind angle + terrain)
+  const dirs = ['North','North-East','East','South-East','South','South-West','West','North-West'];
+  let dirIndex = Math.floor(((wind * 7 + fire.lat * 13) % 8));
+  if(terrain === 'Hill') dirIndex = (dirIndex + 1) % 8;
+  if(terrain === 'Canyon') dirIndex = (dirIndex + 2) % 8;
+  const spreadDir = dirs[Math.abs(dirIndex) % 8];
+
+  // Compass degrees
+  const compassDeg = { 'North':0,'North-East':45,'East':90,'South-East':135,'South':180,'South-West':225,'West':270,'North-West':315 };
+
+  // Estimated 12hr spread radius (km)
+  const spreadKm = spreadSpeed === 'Fast' ? randomBetween(15,35) : spreadSpeed === 'Moderate' ? randomBetween(6,15) : randomBetween(1,6);
+
+  // Damage risk
+  const risk = predIntensity === 'High' && spreadSpeed === 'Fast' ? 'Critical' : predIntensity === 'High' ? 'High' : predIntensity === 'Medium' ? 'Moderate' : 'Low';
+
+  return { spreadSpeed, predIntensity, spreadDir, spreadDeg: compassDeg[spreadDir], spreadKm: Math.round(spreadKm*10)/10, risk };
+}
+
+// ============================================================
+// RESOURCE OPTIMIZATION
+// ============================================================
+const TOTAL_TANKERS = 18;
+const TOTAL_CREWS = 45;
+
+function allocateResources(fires) {
+  // Score each fire for priority
+  const scored = fires.map(f => {
+    const p = predict(f);
+    let score = 0;
+    if(f.intensity === 'High') score += 30;
+    else if(f.intensity === 'Medium') score += 15;
+    else score += 5;
+    if(p.spreadSpeed === 'Fast') score += 20;
+    else if(p.spreadSpeed === 'Moderate') score += 10;
+    if(f.wind > 35) score += 10;
+    if(f.containment < 20) score += 15;
+    if(f.acres > 5000) score += 10;
+    return { ...f, score };
+  }).sort((a,b) => b.score - a.score);
+
+  // Allocate proportionally
+  const totalScore = scored.reduce((s,f) => s+f.score, 0);
+  let tankersLeft = TOTAL_TANKERS, crewsLeft = TOTAL_CREWS;
+
+  return scored.map((f,i) => {
+    const share = f.score / totalScore;
+    let tankers = Math.max(0, Math.round(TOTAL_TANKERS * share));
+    let crews = Math.max(0, Math.round(TOTAL_CREWS * share));
+    tankers = Math.min(tankers, tankersLeft); tankersLeft -= tankers;
+    crews = Math.min(crews, crewsLeft); crewsLeft -= crews;
+    const priority = i < Math.ceil(scored.length*0.33) ? 'High' : i < Math.ceil(scored.length*0.66) ? 'Medium' : 'Low';
+    return { ...f, tankers, crews, priority };
+  }).sort((a,b) => a.id.localeCompare(b.id));
+}
+
+// ============================================================
+// FRONTEND STATE
+// ============================================================
+let currentFilter = 'all';
+let selectedFireId = null;
+let fireData = [];
+let mapMarkers = {};
+let map;
+
+// ============================================================
+// MAP SETUP
+// ============================================================
+function initMap(){
+  map = L.map('map', { zoomControl:false, attributionControl:false }).setView([37.5, -119.5], 6);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+
+  map.on('mousemove',e=>{
+    document.getElementById('coordChip').textContent = `📡 ${e.latlng.lat.toFixed(4)}°N  ${Math.abs(e.latlng.lng).toFixed(4)}°W`;
+  });
+}
+
+function getIntensityColor(i){ return i==='High'?'#ff4d4d':i==='Medium'?'#ffd93d':'#4caf7a'; }
+function getIntensityEmoji(i){ return i==='High'?'🔴':i==='Medium'?'🟡':'🟢'; }
+
+function createFireIcon(fire){
+  const color = getIntensityColor(fire.intensity);
+  const size = fire.intensity==='High'?36:fire.intensity==='Medium'?30:24;
+  return L.divIcon({
+    className:'',
+    html:`<div class="fire-marker" style="width:${size}px;height:${size}px;background:${color}22;border:2px solid ${color};color:${color}">🔥</div>`,
+    iconSize:[size,size],
+    iconAnchor:[size/2,size/2]
+  });
+}
+
+function addFireMarkers(fires){
+  Object.values(mapMarkers).forEach(m=>m.remove());
+  mapMarkers = {};
+  fires.forEach(f=>{
+    const m = L.marker([f.lat,f.lng],{icon:createFireIcon(f)}).addTo(map);
+    m.on('click',()=>{ selectFire(f.id); showDetailPanel(f.id); });
+    mapMarkers[f.id] = m;
+  });
+}
+
+// ============================================================
+// RENDER SIDEBAR
+// ============================================================
+function renderSidebar(fires) {
+  const list = document.getElementById('fireList');
+  const filtered = currentFilter==='all' ? fires : fires.filter(f=>f.intensity===currentFilter);
+  list.innerHTML = '';
+  filtered.forEach(f => {
+    const pred = predict(f);
+    const card = document.createElement('div');
+    card.className = 'fire-card' + (f.id===selectedFireId?' selected':'');
+    card.id = 'card-'+f.id;
+    const prColor = f.priority==='High'?'var(--red)':f.priority==='Medium'?'var(--yellow)':'var(--green)';
+    const prBg = f.priority==='High'?'var(--red-bg)':f.priority==='Medium'?'var(--yellow-bg)':'var(--green-bg)';
+    const spdColor = pred.spreadSpeed==='Fast'?'var(--red)':pred.spreadSpeed==='Moderate'?'var(--yellow)':'var(--green)';
+    card.innerHTML = `
+      <div class="fire-card-header">
+        <div class="fire-icon" style="background:${getIntensityColor(f.intensity)}22">${getIntensityEmoji(f.intensity)}</div>
+        <div class="fire-card-info">
+          <div class="fire-name">${f.name}</div>
+          <div class="fire-meta">${f.region} · ${f.satellite} · ${f.id}</div>
+        </div>
+        <div class="intensity-badge" style="background:${getIntensityColor(f.intensity)}22;color:${getIntensityColor(f.intensity)};border:1px solid ${getIntensityColor(f.intensity)}44">${f.intensity}</div>
+      </div>
+      <div class="fire-card-body">
+        <div class="mini-stats">
+          <div class="mini-stat">
+            <div class="mini-stat-val" style="color:var(--orange)">${f.wind}<span style="font-size:9px;color:var(--text3)"> mph</span></div>
+            <div class="mini-stat-label">Wind</div>
+          </div>
+          <div class="mini-stat">
+            <div class="mini-stat-val" style="color:var(--red)">${f.temp}<span style="font-size:9px;color:var(--text3)">°F</span></div>
+            <div class="mini-stat-label">Temp</div>
+          </div>
+          <div class="mini-stat">
+            <div class="mini-stat-val" style="color:var(--blue)">${f.humidity}<span style="font-size:9px;color:var(--text3)">%</span></div>
+            <div class="mini-stat-label">Humidity</div>
+          </div>
+        </div>
+        <div class="fire-card-prediction">
+          <div class="pred-title">⚡ 12h Prediction</div>
+          <div class="pred-row"><span>Direction</span><span class="pred-val">${pred.spreadDir}</span></div>
+          <div class="pred-row"><span>Speed</span><span class="pred-val" style="color:${spdColor}">${pred.spreadSpeed}</span></div>
+          <div class="pred-row"><span>Est. Spread</span><span class="pred-val">+${pred.spreadKm} km</span></div>
+          <div class="pred-row"><span>Risk Level</span><span class="pred-val" style="color:${pred.risk==='Critical'?'var(--red)':pred.risk==='High'?'var(--orange)':pred.risk==='Moderate'?'var(--yellow)':'var(--green)'}">${pred.risk}</span></div>
+        </div>
+        <div class="fire-card-resources">
+          <div class="res-title">🚁 Resource Allocation</div>
+          <div class="res-row"><span>Air Tankers</span><span class="res-val">×${f.tankers}</span></div>
+          <div class="res-row"><span>Ground Crews</span><span class="res-val">×${f.crews}</span></div>
+          <div class="res-row"><span>Priority</span><span class="priority-badge" style="background:${prBg};color:${prColor}">${f.priority}</span></div>
+        </div>
+      </div>`;
+    card.onclick = () => { selectFire(f.id); showDetailPanel(f.id); };
+    list.appendChild(card);
+  });
+}
+
+// ============================================================
+// DETAIL PANEL
+// ============================================================
+function showDetailPanel(fireId) {
+  const f = fireData.find(x=>x.id===fireId);
+  if(!f) return;
+  const pred = predict(f);
+  const panel = document.getElementById('detailPanel');
+  const prColor = f.priority==='High'?'var(--red)':f.priority==='Medium'?'var(--yellow)':'var(--green)';
+  const prBg = f.priority==='High'?'var(--red-bg)':f.priority==='Medium'?'var(--yellow-bg)':'var(--green-bg)';
+  const spdPct = pred.spreadSpeed==='Fast'?90:pred.spreadSpeed==='Moderate'?55:20;
+  const spdColor = pred.spreadSpeed==='Fast'?'var(--red)':pred.spreadSpeed==='Moderate'?'var(--yellow)':'var(--green)';
+  const arrowRotate = pred.spreadDeg;
+  const timeAgo = Math.round((Date.now()-f.timestamp)/60000);
+  const timeStr = timeAgo < 60 ? `${timeAgo}m ago` : `${Math.round(timeAgo/60)}h ago`;
+
+  document.getElementById('detailContent').innerHTML = `
+    <div class="detail-fire-name">${getIntensityEmoji(f.intensity)} ${f.name}</div>
+    <div class="detail-coords">${f.lat.toFixed(4)}°N, ${Math.abs(f.lng).toFixed(4)}°W · Detected ${timeStr}</div>
+    
+    <div class="detail-section">
+      <div class="detail-section-title">🌡️ Current Conditions</div>
+      <div class="detail-grid">
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--orange)">${f.wind} mph</div><div class="detail-stat-label">Wind Speed</div></div>
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--red)">${f.temp}°F</div><div class="detail-stat-label">Temperature</div></div>
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--blue)">${f.humidity}%</div><div class="detail-stat-label">Humidity</div></div>
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--text)">${f.terrain}</div><div class="detail-stat-label">Terrain</div></div>
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--text)">${f.acres.toLocaleString()}</div><div class="detail-stat-label">Acres Burned</div></div>
+        <div class="detail-stat"><div class="detail-stat-val" style="color:var(--green)">${f.containment}%</div><div class="detail-stat-label">Containment</div></div>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <div class="detail-section-title">⚡ 12-Hour Spread Prediction</div>
+      <div style="display:flex;align-items:center;gap:16px;">
+        <div class="spread-dir">
+          <div class="compass-ring" style="position:relative">
+            <span class="compass-label compass-n">N</span>
+            <span class="compass-label compass-s">S</span>
+            <span class="compass-label compass-e">E</span>
+            <span class="compass-label compass-w">W</span>
+            <div class="compass-arrow" style="transform:translateX(-50%) rotate(${arrowRotate}deg);margin-left:1px"></div>
+            <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:6px;height:6px;background:var(--red);border-radius:50%"></div>
+          </div>
+        </div>
+        <div style="flex:1">
+          <div style="font-size:12px;color:var(--text2);margin-bottom:4px">Primary Direction: <strong style="color:var(--text)">${pred.spreadDir}</strong></div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:6px">Est. Radius: <strong style="color:var(--teal)">${pred.spreadKm} km</strong></div>
+          <div style="font-size:11px;color:var(--text3);margin-bottom:2px">Spread Speed</div>
+          <div class="spread-bar"><div class="spread-bar-fill" style="width:${spdPct}%;background:${spdColor}"></div></div>
+          <div style="font-size:11px;font-weight:600;color:${spdColor};margin-top:3px">${pred.spreadSpeed}</div>
+        </div>
+      </div>
+      <div style="background:${pred.risk==='Critical'?'var(--red-bg)':pred.risk==='High'?'var(--orange-bg)':pred.risk==='Moderate'?'var(--yellow-bg)':'var(--green-bg)'};border-radius:6px;padding:6px 10px;margin-top:8px">
+        <span style="font-size:11px;color:var(--text3)">Risk Assessment: </span>
+        <span style="font-size:12px;font-weight:700;color:${pred.risk==='Critical'?'var(--red)':pred.risk==='High'?'var(--orange)':pred.risk==='Moderate'?'var(--yellow)':'var(--green)'}">${pred.risk}</span>
+        <span style="font-size:11px;color:var(--text3);margin-left:8px">· Sensor: ${f.satellite}</span>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <div class="detail-section-title">🚁 Deployed Resources</div>
+      <div class="resource-items">
+        <div class="resource-item">
+          <div class="resource-icon">✈️</div>
+          <div class="resource-info">
+            <div class="resource-name">Air Tankers</div>
+            <div class="resource-count">VLAT + SEATs assigned</div>
+          </div>
+          <div style="font-size:18px;font-weight:700;font-family:var(--mono);color:var(--orange)">×${f.tankers}</div>
+        </div>
+        <div class="resource-item">
+          <div class="resource-icon">👷</div>
+          <div class="resource-info">
+            <div class="resource-name">Ground Crews</div>
+            <div class="resource-count">Type I & II crews</div>
+          </div>
+          <div style="font-size:18px;font-weight:700;font-family:var(--mono);color:var(--teal)">×${f.crews}</div>
+        </div>
+        <div class="resource-item">
+          <div class="resource-icon">🚒</div>
+          <div class="resource-info">
+            <div class="resource-name">Priority Level</div>
+            <div class="resource-count">Resource allocation tier</div>
+          </div>
+          <div class="priority-badge" style="font-size:12px;padding:3px 10px;background:${prBg};color:${prColor}">${f.priority}</div>
+        </div>
+      </div>
+    </div>`;
+
+  panel.classList.add('show');
+
+  // Fly map to fire
+  map.flyTo([f.lat, f.lng], 9, {duration:1.2});
+}
+
+function closeDetail(){
+  document.getElementById('detailPanel').classList.remove('show');
+  selectedFireId = null;
+  document.querySelectorAll('.fire-card').forEach(c=>c.classList.remove('selected'));
+}
+
+// ============================================================
+// SELECTION
+// ============================================================
+function selectFire(id){
+  selectedFireId = id;
+  document.querySelectorAll('.fire-card').forEach(c=>{
+    c.classList.toggle('selected', c.id==='card-'+id);
+  });
+  // Scroll card into view
+  const el = document.getElementById('card-'+id);
+  if(el) el.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+// ============================================================
+// FILTER
+// ============================================================
+function setFilter(filter, btn){
+  currentFilter = filter;
+  document.querySelectorAll('.filter-btn').forEach(b=>{
+    b.className = 'filter-btn';
+    if(filter==='all'&&b===btn) b.classList.add('active-all');
+    else if(filter==='High'&&b===btn) b.classList.add('active-high');
+    else if(filter==='Medium'&&b===btn) b.classList.add('active-med');
+    else if(filter==='Low'&&b===btn) b.classList.add('active-low');
+  });
+  renderSidebar(fireData);
+}
+
+// ============================================================
+// UPDATE STATS
+// ============================================================
+function updateStats(fires){
+  document.getElementById('stat-total').textContent = fires.length;
+  document.getElementById('stat-high').textContent = fires.filter(f=>f.intensity==='High').length;
+  const totalTankers = fires.reduce((s,f)=>s+f.tankers,0);
+  const totalCrews = fires.reduce((s,f)=>s+f.crews,0);
+  document.getElementById('stat-tankers').textContent = totalTankers;
+  document.getElementById('stat-crews').textContent = totalCrews;
+}
+
+// ============================================================
+// INITIALIZE / REGENERATE
+// ============================================================
+function regenerateData(){
+  fireData = allocateResources(generateFireData());
+  addFireMarkers(fireData);
+  renderSidebar(fireData);
+  updateStats(fireData);
+  closeDetail();
+}
+
+// Boot sequence
+window.addEventListener('load',()=>{
+  const statuses = ['Initializing satellite data feeds...','Loading MODIS/VIIRS imagery...','Calibrating prediction models...','Fetching terrain elevation data...','Connecting weather API...','Optimizing resource allocation...','System ready.'];
+  let si = 0;
+  const statusEl = document.getElementById('loadingStatus');
+  const interval = setInterval(()=>{
+    si++;
+    if(si < statuses.length) statusEl.textContent = statuses[si];
+    if(si >= statuses.length-1) clearInterval(interval);
+  }, 250);
+
+  initMap();
+  setTimeout(()=>{
+    regenerateData();
+    setTimeout(()=>{
+      document.getElementById('loadingScreen').classList.add('hidden');
+    }, 400);
+  }, 1800);
+});
+</script>
+
+<!-- API DOCUMENTATION (embedded as HTML comment for reference) -->
+<!--
+====================================================
+PYROWATCH API ENDPOINTS (Backend Reference)
+====================================================
+
+All endpoints return JSON. Base URL: /api/v1
+
+GET  /api/v1/fires
+  Returns all active fire incidents with weather, terrain data
+  Response: { fires: FireObject[], total: number, timestamp: ISO8601 }
+
+GET  /api/v1/fires/:id
+  Returns single fire with full details
+  Response: FireObject
+
+GET  /api/v1/fires/:id/prediction
+  Returns 12-hour spread prediction for a fire
+  Response: PredictionObject { spreadDir, spreadSpeed, intensity, spreadKm, risk }
+
+GET  /api/v1/fires/:id/resources
+  Returns resource allocation for a fire
+  Response: ResourceObject { tankers, crews, priority, score }
+
+GET  /api/v1/resources/summary
+  Returns total resource allocation across all fires
+  Response: { totalTankers, totalCrews, fires: [{id, tankers, crews, priority}] }
+
+POST /api/v1/simulate
+  Generate new mock fire dataset
+  Response: { fires: FireObject[], count: number }
+
+====================================================
+BACKEND IMPLEMENTATION (Node.js/Express)
+====================================================
+
+const express = require('express');
+const app = express();
+
+// Mount all the logic from the simulation/prediction/optimization
+// modules above as route handlers.
+
+app.get('/api/v1/fires', (req,res) => {
+  const fires = allocateResources(generateFireData());
+  res.json({ fires, total: fires.length, timestamp: new Date().toISOString() });
+});
+
+app.get('/api/v1/fires/:id/prediction', (req,res) => {
+  const fire = getFireById(req.params.id);
+  res.json(predict(fire));
+});
+
+app.listen(3000, () => console.log('PyroWatch API running on port 3000'));
+
+====================================================
+RUNNING THE PROJECT
+====================================================
+
+Option A: Static (no backend needed)
+  1. Open wildfire-dashboard.html directly in a browser.
+  2. All logic runs client-side — no server required.
+
+Option B: With Node.js backend
+  1. npm init -y
+  2. npm install express cors
+  3. Copy simulation/prediction/resource logic to server.js
+  4. node server.js
+  5. Update fetch calls in frontend to use http://localhost:3000/api/v1
+
+Option C: With Python Flask backend
+  1. pip install flask flask-cors
+  2. Port JS logic to Python (same algorithms)
+  3. python app.py
+  4. Flask runs on http://localhost:5000
+
+====================================================
+-->
+
+</body>
+</html>
